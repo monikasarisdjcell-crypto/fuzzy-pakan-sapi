@@ -231,6 +231,7 @@ with col2:
     )
 
 
+
 # =====================================================
 # 9. MENAMPILKAN HASIL FUZZIFIKASI
 # =====================================================
@@ -241,25 +242,25 @@ umur_fuzzy = fuzz_umur(umur_sapi)
 st.markdown("---")
 st.subheader("Hasil Fuzzifikasi")
 
+# Membuat dua kolom tabel
 col1, col2 = st.columns(2)
 
 with col1:
-    st.write("**Fuzzifikasi Berat Badan**")
+    st.write("**Berat Badan**")
 
-    for nama, nilai in bb_fuzzy.items():
+    for kategori, nilai in bb_fuzzy.items():
         st.write(
-            f"{nama.capitalize()}: "
-            f"μ = {nilai:.3f}"
+            f"{kategori.capitalize()} : {nilai:.3f}"
         )
 
 with col2:
-    st.write("**Fuzzifikasi Umur Sapi**")
+    st.write("**Umur Sapi**")
 
-    for nama, nilai in umur_fuzzy.items():
+    for kategori, nilai in umur_fuzzy.items():
         st.write(
-            f"{nama.capitalize()}: "
-            f"μ = {nilai:.3f}"
+            f"{kategori.capitalize()} : {nilai:.3f}"
         )
+
 
 
 # =====================================================
