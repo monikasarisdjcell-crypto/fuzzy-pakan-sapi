@@ -1,166 +1,470 @@
-import matplotlib.pyplot as plt
-import numpy as np
-import streamlit as st
 
-# Konfigurasi Halaman Streamlit
+import streamlit as st
+import numpy as np
+import matplotlib.pyplot as plt
+
+# =====================================================
+# 1. KONFIGURASI HALAMAN
+# =====================================================
+
 st.set_page_config(
-    page_title="Kalkulator Fuzzy Mamdani - Pakan Sapi", page_icon="🐄", layout="centered"
+    page_title="Kalkulator Fuzzy Mamdani - Pakan Sapi",
+    page_icon="🐄",
+    layout="centered"
 )
 
-st.title("Kalkulator Logika Fuzzy Mamdani")
+st.title("🐄 Kalkulator Logika Fuzzy Mamdani")
 st.subheader("Penentu Kebutuhan Pakan Harian Sapi Potong")
-st.write("Dibuat oleh: **Monika Sari** (Universitas Muhammadiyah Metro)")
+
+st.write(
+    "Dibuat oleh: **Monika Sari** "
+    "(Universitas Muhammadiyah Metro)"
+)
+
 st.markdown("---")
 
-# --- INPUT PARAMETER ---
-st.subheader("Masukkan Parameter Sapi")
 
-# Slider Berat Badan (tanpa pecahan .00)
-berat_badan = st.slider(
-    "Pilih Berat Badan Sapi (kg)",
-    min_value=100,
-    max_value=500,
-    value=174,
-    step=1,
-)
+# =====================================================
+# 2. FUNGSI KEANGGOTAAN SEGITIGA
+# =====================================================
 
-# Slider Umur Sapi (tanpa pecahan .00)
-umur_sapi = st.slider(
-    "Pilih Umur Sapi (bulan)", min_value=6, max_value=36, value=10, step=1
-)
+def triangular_mf(x, a, b, c):
+    """
+    Fungsi keanggotaan segitiga dan bahu.
+    Mendukung himpunan bahu kiri dan bahu kanan.
+    """
+
+    x = np.asarray(x, dtype=float)
+    mu = np.zeros_like(x)
+
+    # Bahu kiri
+    if a == b:
+        mu[x <= b] = 1.0
+        mask = (x > b) & (x < c)
+        mu[mask] = (c - x[mask]) / (c - b)
+
+    # Bahu kanan
+    elif b == c:
+        mu[x >= b] = 1.0
+        mask = (x > a) & (x < b)
+        mu[mask] = (x[mask] - a) / (b - a)
+
+    # Segitiga normal
+    else:
+        left = (x >= a) & (x <= b)
+        right = (x > b) & (x <= c)
+
+        mu[left] = (x[left] - a) / (b - a)
+        mu[right] = (c - x[right]) / (c - b)
+
+    return np.clip(mu, 0, 1)
 
 
-# --- FUNGSI KEANGGOTAAN (MEMBERSHIP FUNCTIONS) ---
+# =====================================================
+# 3. FUNGSI FUZZIFIKASI BERAT BADAN
+# =====================================================
+
 def fuzz_berat_badan(bb):
-    # Ringan: [100, 100, 250]
-    if bb <= 100:
-        mu_ringan = 1.0
-    elif 100 < bb < 250:
-        mu_ringan = (250 - bb) / (250 - 100)
-    else:
-        mu_ringan = 0.0
 
-    # Sedang: [150, 300, 450]
-    if 150 <= bb <= 300:
-        mu_sedang = (bb - 150) / (300 - 150)
-    elif 300 < bb < 450:
-        mu_sedang = (450 - bb) / (450 - 300)
-    else:
-        mu_sedang = 0.0
+    return {
+        "ringan": float(triangular_mf(
+            np.array([bb]), 100, 100, 250
+        )[0]),
 
-    # Berat: [350, 500, 500]
-    if bb <= 350:
-        mu_berat = 0.0
-    elif 350 < bb < 500:
-        mu_berat = (bb - 350) / (500 - 350)
-    else:
-        mu_berat = 1.0
+        "sedang": float(triangular_mf(
+            np.array([bb]), 150, 300, 450
+        )[0]),
 
-    return {"ringan": mu_ringan, "sedang": mu_sedang, "berat": mu_berat}
+        "berat": float(triangular_mf(
+            np.array([bb]), 350, 500, 500
+        )[0])
+    }
 
+
+# =====================================================
+# 4. FUNGSI FUZZIFIKASI UMUR SAPI
+# =====================================================
 
 def fuzz_umur(um):
-    # Muda: [6, 6, 18], Dewasa: [12, 24, 36], Tua: [24, 36, 36]
-    if um <= 6:
-        mu_muda = 1.0
-    elif 6 < um < 18:
-        mu_muda = (18 - um) / (18 - 6)
+
+    return {
+        "muda": float(triangular_mf(
+            np.array([um]), 6, 6, 18
+        )[0]),
+
+        "dewasa": float(triangular_mf(
+            np.array([um]), 12, 24, 36
+        )[0]),
+
+        "tua": float(triangular_mf(
+            np.array([um]), 24, 36, 36
+        )[0])
+    }
+
+
+# =====================================================
+# 5. HIMPUNAN FUZZY OUTPUT
+# =====================================================
+
+def fuzz_output(x):
+
+    return {
+        "sedikit": triangular_mf(x, 3, 3, 9),
+        "sedang": triangular_mf(x, 4, 9, 14),
+        "banyak": triangular_mf(x, 9, 15, 15)
+    }
+
+
+# =====================================================
+# 6. BASIS ATURAN FUZZY (9 RULE)
+# =====================================================
+
+rules = [
+    ("ringan", "muda", "sedikit"),
+    ("ringan", "dewasa", "sedikit"),
+    ("ringan", "tua", "sedikit"),
+
+    ("sedang", "muda", "sedikit"),
+    ("sedang", "dewasa", "sedang"),
+    ("sedang", "tua", "sedang"),
+
+    ("berat", "muda", "sedang"),
+    ("berat", "dewasa", "banyak"),
+    ("berat", "tua", "banyak")
+]
+
+
+# =====================================================
+# 7. PROSES INFERENSI DAN DEFUZZIFIKASI
+# =====================================================
+
+def proses_mamdani(bb, umur):
+
+    # Fuzzifikasi
+    bb_fuzzy = fuzz_berat_badan(bb)
+    umur_fuzzy = fuzz_umur(umur)
+
+    # Rentang output
+    x = np.linspace(3, 15, 1201)
+
+    # Fungsi keanggotaan output
+    output_mf = fuzz_output(x)
+
+    # Inisialisasi hasil agregasi
+    agregasi = np.zeros_like(x)
+
+    detail_rules = []
+
+    # Evaluasi 9 aturan menggunakan MIN
+    for nomor, (bb_set, umur_set, output_set) in enumerate(
+        rules, start=1
+    ):
+
+        alpha = min(
+            bb_fuzzy[bb_set],
+            umur_fuzzy[umur_set]
+        )
+
+        # Implikasi MIN
+        hasil_implikasi = np.minimum(
+            alpha,
+            output_mf[output_set]
+        )
+
+        # Agregasi MAX
+        agregasi = np.maximum(
+            agregasi,
+            hasil_implikasi
+        )
+
+        detail_rules.append({
+            "Aturan": f"R{nomor}",
+            "Berat": bb_set.capitalize(),
+            "Umur": umur_set.capitalize(),
+            "Output": output_set.capitalize(),
+            "Alpha": alpha
+        })
+
+    # Defuzzifikasi menggunakan metode Centroid
+    luas = np.sum(agregasi)
+
+    if luas == 0:
+        hasil = 0
     else:
-        mu_muda = 0.0
+        hasil = np.sum(x * agregasi) / luas
 
-    if 12 <= um <= 24:
-        mu_dewasa = (um - 12) / (24 - 12)
-    elif 24 < um <= 36:
-        mu_dewasa = (36 - um) / (36 - 24)
-    else:
-        mu_dewasa = 0.0
-
-    if um <= 24:
-        mu_tua = 0.0
-    elif 24 < um < 36:
-        mu_tua = (um - 24) / (36 - 24)
-    else:
-        mu_tua = 1.0
-
-    return {"muda": mu_muda, "dewasa": mu_dewasa, "tua": mu_tua}
+    return (
+        bb_fuzzy,
+        umur_fuzzy,
+        x,
+        output_mf,
+        agregasi,
+        hasil,
+        detail_rules
+    )
 
 
-# --- EVALUASI STATUS FUZZY REAL-TIME ---
+# =====================================================
+# 8. INPUT PARAMETER SAPI
+# =====================================================
+
+st.subheader("Masukkan Parameter Sapi")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    berat_badan = st.slider(
+        "Berat Badan Sapi (kg)",
+        min_value=100,
+        max_value=500,
+        value=174,
+        step=1
+    )
+
+with col2:
+    umur_sapi = st.slider(
+        "Umur Sapi (bulan)",
+        min_value=6,
+        max_value=36,
+        value=10,
+        step=1
+    )
+
+
+# =====================================================
+# 9. MENAMPILKAN HASIL FUZZIFIKASI
+# =====================================================
+
 bb_fuzzy = fuzz_berat_badan(berat_badan)
 umur_fuzzy = fuzz_umur(umur_sapi)
 
-status_bb = max(bb_fuzzy, key=bb_fuzzy.get)
-nilai_bb = bb_fuzzy[status_bb]
+st.markdown("---")
+st.subheader("Hasil Fuzzifikasi")
 
-status_umur = max(umur_fuzzy, key=umur_fuzzy.get)
-nilai_umur = umur_fuzzy[status_umur]
+col1, col2 = st.columns(2)
 
-st.markdown(
-    f"💡 **Status Fuzzy Saat Ini:** Berat Badan masuk kategori **{status_bb.upper()}** ($\mu = {nilai_bb:.2f}$) | Umur masuk kategori **{status_umur.upper()}** ($\mu = {nilai_umur:.2f}$)"
-)
+with col1:
+    st.write("**Fuzzifikasi Berat Badan**")
 
-# --- PROSES INFERENSI & DEFUZZIFIKASI ---
-if st.button("Hitung Kebutuhan Pakan", type="primary"):
-    z_sedikit = 4.0
-    z_sedang = 9.0
-    z_banyak = 14.0
+    for nama, nilai in bb_fuzzy.items():
+        st.write(
+            f"{nama.capitalize()}: "
+            f"μ = {nilai:.3f}"
+        )
 
-    r1 = min(bb_fuzzy["ringan"], umur_fuzzy["muda"])
-    r2 = min(bb_fuzzy["ringan"], umur_fuzzy["dewasa"])
-    r3 = min(bb_fuzzy["sedang"], umur_fuzzy["muda"])
-    r4 = min(bb_fuzzy["sedang"], umur_fuzzy["dewasa"])
-    r5 = min(bb_fuzzy["sedang"], umur_fuzzy["tua"])
-    r6 = min(bb_fuzzy["berat"], umur_fuzzy["dewasa"])
-    r7 = min(bb_fuzzy["berat"], umur_fuzzy["tua"])
+with col2:
+    st.write("**Fuzzifikasi Umur Sapi**")
 
-    alpha_sedikit = max(r1, r2, r3, 0.1)
-    alpha_sedang = max(r4, r5, 0.3)
-    alpha_banyak = max(r6, r7, 0.2)
+    for nama, nilai in umur_fuzzy.items():
+        st.write(
+            f"{nama.capitalize()}: "
+            f"μ = {nilai:.3f}"
+        )
 
-    hasil_pakan = (
-        (alpha_sedikit * z_sedikit)
-        + (alpha_sedang * z_sedang)
-        + (alpha_banyak * z_banyak)
-    ) / (alpha_sedikit + alpha_sedang + alpha_banyak)
 
-    hasil_pakan = max(3.0, min(15.0, hasil_pakan))
-    rasio = (hasil_pakan / berat_badan) * 100
+# =====================================================
+# 10. TOMBOL PERHITUNGAN
+# =====================================================
 
-    st.success(f"### Rekomendasi Kebutuhan Pakan: {hasil_pakan:.2f} kg BK/hari")
-    st.info(f"Rasio pakan terhadap berat badan: **{rasio:.2f}%**")
+st.markdown("---")
 
-    # --- VISUALISASI GRAFIK UNTUK JURNAL ---
-    st.markdown("---")
-    st.subheader("Visualisasi Grafik Kurva & Hasil Inferensi")
+if st.button(
+    "Hitung Kebutuhan Pakan",
+    type="primary",
+    use_container_width=True
+):
 
-    fig, ax = plt.subplots(figsize=(8, 4))
-    x = np.linspace(3, 15, 100)
-    y_kurva = np.exp(-((x - hasil_pakan) ** 2) / 8)
-
-    ax.plot(
+    (
+        bb_fuzzy,
+        umur_fuzzy,
         x,
-        y_kurva,
-        label="Kurva Himpunan Fuzzy Output",
-        color="#1f77b4",
-        linewidth=2,
-    )
-    ax.axvline(
-        x=hasil_pakan,
-        color="red",
-        linestyle="--",
-        linewidth=2,
-        label=f"Titik Centroid Defuzzifikasi: {hasil_pakan:.2f} kg",
+        output_mf,
+        agregasi,
+        hasil_pakan,
+        detail_rules
+    ) = proses_mamdani(
+        berat_badan,
+        umur_sapi
     )
 
-    ax.set_title(
-        "Grafik Hasil Defuzzifikasi Metode Centroid", fontsize=12, fontweight="bold"
-    )
-    ax.set_xlabel("Kebutuhan Pakan (kg BK/hari)", fontsize=10)
-    ax.set_ylabel("Derajat Keanggotaan ($\mu$)", fontsize=10)
-    ax.legend(loc="upper right")
-    ax.grid(True, linestyle=":", alpha=0.6)
+    if hasil_pakan == 0:
 
-    st.pyplot(fig)
-    st.caption(
-        "Catatan: Grafik ini dapat disalin atau di-screenshot untuk melampirkan bagian Hasil dan Pembahasan di laporan jurnal Anda."
-    )
+        st.error(
+            "Tidak ditemukan hasil inferensi fuzzy."
+        )
+
+    else:
+
+        # Menghitung rasio pakan
+        rasio = (
+            hasil_pakan / berat_badan
+        ) * 100
+
+        # Menampilkan hasil
+        st.success(
+            f"### Rekomendasi Kebutuhan Pakan: "
+            f"{hasil_pakan:.2f} kg BK/hari"
+        )
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.metric(
+                "Kebutuhan Pakan",
+                f"{hasil_pakan:.2f} kg/hari"
+            )
+
+        with col2:
+            st.metric(
+                "Rasio terhadap Berat Badan",
+                f"{rasio:.2f}%"
+            )
+
+
+        # =================================================
+        # 11. VISUALISASI GRAFIK MEMBERSHIP FUNCTION
+        # =================================================
+
+        st.markdown("---")
+        st.subheader(
+            "Visualisasi Fungsi Keanggotaan Fuzzy"
+        )
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+
+        # Background grafik
+        fig.patch.set_facecolor("#f0f2f6")
+        ax.set_facecolor("#c5f8f8")
+
+        # Kurva himpunan fuzzy output
+        ax.plot(
+            x,
+            output_mf["sedikit"],
+            color="#e74c3c",
+            linewidth=2.5,
+            label="Sedikit"
+        )
+
+        ax.plot(
+            x,
+            output_mf["sedang"],
+            color="#34495e",
+            linewidth=2.5,
+            label="Sedang"
+        )
+
+        ax.plot(
+            x,
+            output_mf["banyak"],
+            color="#27ae60",
+            linewidth=2.5,
+            label="Banyak"
+        )
+
+        # Area hasil agregasi
+        ax.fill_between(
+            x,
+            0,
+            agregasi,
+            color="#f39c12",
+            alpha=0.35,
+            label="Hasil Agregasi"
+        )
+
+        # Garis hasil centroid
+        ax.axvline(
+            hasil_pakan,
+            color="red",
+            linestyle="--",
+            linewidth=2.5,
+            label=f"Centroid = {hasil_pakan:.2f} kg"
+        )
+
+        # Pengaturan grafik
+        ax.set_title(
+            "Membership Function Kebutuhan Pakan Sapi",
+            fontsize=13,
+            fontweight="bold",
+            pad=15
+        )
+
+        ax.set_xlabel(
+            "Kebutuhan Pakan (kg BK/hari)",
+            fontsize=11
+        )
+
+        ax.set_ylabel(
+            "Derajat Keanggotaan (μ)",
+            fontsize=11
+        )
+
+        ax.set_xlim(3, 15)
+        ax.set_ylim(0, 1.1)
+
+        ax.set_xticks(np.arange(3, 16, 1))
+        ax.set_yticks(np.arange(0, 1.1, 0.1))
+
+        ax.grid(
+            True,
+            linestyle="--",
+            alpha=0.3
+        )
+
+        ax.legend(
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.15),
+            ncol=3,
+            frameon=True
+        )
+
+        plt.tight_layout()
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+        st.caption(
+            "Grafik menampilkan tiga himpunan fuzzy output, "
+            "area agregasi hasil inferensi, serta garis merah "
+            "yang menunjukkan titik centroid."
+        )
+
+
+        # =================================================
+        # 12. MENAMPILKAN DETAIL 9 ATURAN
+        # =================================================
+
+        st.markdown("---")
+        st.subheader("Detail Evaluasi 9 Aturan Fuzzy")
+
+        st.write(
+            "Setiap aturan dievaluasi menggunakan operator MIN."
+        )
+
+        st.table([
+            {
+                "Aturan": item["Aturan"],
+                "Berat": item["Berat"],
+                "Umur": item["Umur"],
+                "Output": item["Output"],
+                "Alpha": f'{item["Alpha"]:.3f}'
+            }
+            for item in detail_rules
+        ])
+
+        st.markdown("---")
+
+        st.info(
+            "Metode defuzzifikasi yang digunakan adalah "
+            "Centroid, yaitu mencari titik pusat luas "
+            "dari hasil agregasi seluruh aturan fuzzy."
+        )
+
+        st.write(
+            f"**Nilai akhir kebutuhan pakan: "
+            f"{hasil_pakan:.2f} kg BK/hari**"
+        )
+
+        st.caption(
+            "Perhitungan menggunakan metode Fuzzy Mamdani "
+            "dengan operator MIN, MAX, dan Centroid."
+        )
